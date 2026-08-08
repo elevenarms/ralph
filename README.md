@@ -37,3 +37,7 @@ Type `exit` or `quit` to end the session.
 
 Ralph executes model-generated shell commands on your machine with your privileges and no
 sandboxing or approval step. Run it somewhere you don't mind breaking.
+
+## Credits
+
+Inspired by [Phil's write-up on the agent loop](https://philz.dev/blog/agent-loop/).
