@@ -11,3 +11,6 @@ wheels/
 
 # Claude Code local settings
 .claude/settings.local.json
+
+# Rust build artifacts
+/rust/target

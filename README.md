@@ -2,14 +2,22 @@
 
 A minimal LLM agent loop built on the Anthropic API, giving Claude access to a `bash` tool.
 
-The whole agent is a single file, `ralph.py`, in about 150 lines: read user input, stream the
-model's response, execute any requested bash commands, feed the results back, repeat.
+The whole agent is a single file in about 150 lines: read user input, stream the model's
+response, execute any requested bash commands, feed the results back, repeat.
+
+Two implementations live side by side and behave identically:
+
+| | file | runtime |
+|---|---|---|
+| Python | `ralph.py` | `uv` + the `anthropic` SDK |
+| Rust | `rust/src/main.rs` | `cargo`, talking to the REST API directly |
 
 ## Requirements
 
-- Python 3.12+
-- [uv](https://docs.astral.sh/uv/)
-- An `ANTHROPIC_API_KEY` environment variable
+Both versions need an `ANTHROPIC_API_KEY` environment variable. Beyond that:
+
+- **Python** — Python 3.12+ and [uv](https://docs.astral.sh/uv/)
+- **Rust** — a stable Rust toolchain (1.74+)
 
 ## Usage
 
@@ -20,7 +28,15 @@ export ANTHROPIC_API_KEY=sk-ant-...
 ./ralph.py
 ```
 
-Type `exit` or `quit` to end the session.
+The Rust build is a plain cargo project under `rust/`:
+
+```bash
+export ANTHROPIC_API_KEY=sk-ant-...
+cd rust && cargo run --release
+```
+
+Type `exit` or `quit` to end the session. Set `ANTHROPIC_BASE_URL` to point either version at
+a different endpoint.
 
 ## How it works
 
@@ -32,6 +48,23 @@ Type `exit` or `quit` to end the session.
   request and removed afterwards, staying within the four-breakpoint limit.
 - **History integrity** — assistant blocks (including thinking blocks) are echoed back
   verbatim, and empty or refused turns are popped so the conversation stays valid.
+
+## Notes on the Rust port
+
+The Rust build has no SDK, so it speaks the REST API directly and reassembles the streamed
+message itself from the `content_block_*` / `message_delta` SSE events.
+
+- **Verbatim history** — history is stored as raw `serde_json::Value` rather than typed
+  structs. Whatever the API sends back is what gets echoed on the next turn, which is exactly
+  what `thinking` blocks and their signatures require. Given identical stream input, the two
+  implementations emit byte-identical request bodies.
+- **Bash timeout** — Python gets a timeout free from `subprocess.run`. The Rust version spawns
+  the child, drains stdout and stderr on separate threads (so a command that outruns the pipe
+  buffer can't deadlock), and enforces the 10 second limit with `wait-timeout`.
+- **Ctrl-C** — Python catches `KeyboardInterrupt` and says goodbye; the Rust version has no
+  signal handler and just terminates. Ctrl-D exits cleanly in both.
+- `cd rust && cargo test` covers stream reassembly, the moving cache breakpoint, and the
+  bash tool.
 
 ## Safety
 
